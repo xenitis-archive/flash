@@ -135,7 +135,7 @@
         const comma = result.indexOf(",");
         resolve(comma >= 0 ? result.slice(comma + 1) : result);
       };
-      reader.onerror = () => reject(new Error("Dosya okunamadı."));
+      reader.onerror = () => reject(new Error("Could not read file."));
       reader.readAsDataURL(blob);
     });
   }
@@ -204,7 +204,7 @@
   }
 
   async function convertFbxToGlb(fbxFile, extraFiles, options, onProgress) {
-    onProgress("3D dönüştürücü yükleniyor...");
+    onProgress("Loading 3D converter...");
     const { THREE, FBXLoader, GLTFExporter } = await loadThreeBundle();
 
     const extraUrls = new Map();
@@ -230,11 +230,10 @@
     });
 
     try {
-      onProgress("FBX dosyası ayrıştırılıyor...");
+      onProgress("Parsing FBX file...");
       const loader = new FBXLoader(manager);
       const root = await loader.loadAsync(fbxUrl);
 
-      // Remove lights/cameras from exported scene so <model-viewer> studio lighting stays consistent
       const toRemove = [];
       root.traverse((obj) => {
         if (obj.isLight || obj.isCamera) {
@@ -249,7 +248,6 @@
       });
       toRemove.forEach((obj) => obj.parent && obj.parent.remove(obj));
 
-      // Normalize scale & center so camera framing works consistently on all devices
       const box = new THREE.Box3().setFromObject(root);
       const size = box.getSize(new THREE.Vector3());
       const center = box.getCenter(new THREE.Vector3());
@@ -265,7 +263,7 @@
       }
       wrapper.add(root);
 
-      onProgress("Mobil uyumlu GLB oluşturuluyor...");
+      onProgress("Building mobile-optimized GLB...");
       const exporter = new GLTFExporter();
       const glbBuffer = await exporter.parseAsync(wrapper, {
         binary: true,
@@ -317,7 +315,7 @@
     if (!primary) {
       preparedGlbBlob = null;
       infoEl.classList.remove("visible");
-      setLog("Lütfen bir .fbx veya .glb dosyası seçin.", "error");
+      setLog("Please select an .fbx or .glb file.", "error");
       updatePublishButtonState();
       return;
     }
@@ -336,7 +334,7 @@
     const optimizeMobile = overlayEl.querySelector("#upload3dOptimize").checked;
     const extraFiles = files.filter((f) => f !== primary);
 
-    infoEl.textContent = `Seçilen dosya: ${primary.name} (${formatBytes(primary.size)})`;
+    infoEl.textContent = `Selected file: ${primary.name} (${formatBytes(primary.size)})`;
     infoEl.classList.add("visible");
 
     try {
@@ -351,16 +349,16 @@
         );
         preparedGlbBlob = glbBlob;
         infoEl.textContent =
-          `${primary.name} (${formatBytes(primary.size)}) → Mobil GLB hazır (${formatBytes(glbBlob.size)})`;
-        setLog("FBX başarıyla mobil uyumlu GLB'ye dönüştürüldü. Önizlemeyi kontrol edip yükleyebilirsiniz.", "success");
+          `${primary.name} (${formatBytes(primary.size)}) → Mobile GLB ready (${formatBytes(glbBlob.size)})`;
+        setLog("FBX converted to mobile-optimized GLB. Check the preview and upload when ready.", "success");
       } else {
         preparedGlbBlob = primary;
-        setLog("GLB dosyası hazır. Önizlemeyi kontrol edip yükleyebilirsiniz.", "success");
+        setLog("GLB file ready. Check the preview and upload when ready.", "success");
       }
 
       if (preparedGlbBlob.size > 25 * 1024 * 1024) {
         setLog(
-          `Uyarı: Dosya boyutu ${formatBytes(preparedGlbBlob.size)}. Mobilde hızlı açılması için 25 MB altı önerilir.`,
+          `Warning: File size is ${formatBytes(preparedGlbBlob.size)}. Under 25 MB is recommended for fast mobile loading.`,
           "error"
         );
       }
@@ -369,7 +367,7 @@
     } catch (err) {
       console.error(err);
       preparedGlbBlob = null;
-      setLog(`Dönüştürme hatası: ${err.message}`, "error");
+      setLog(`Conversion error: ${err.message}`, "error");
     }
 
     updatePublishButtonState();
@@ -381,30 +379,30 @@
     tokenValid = false;
 
     if (!token) {
-      badge.textContent = "BAĞLI DEĞİL";
+      badge.textContent = "NOT CONNECTED";
       badge.className = "upload3dTokenBadge";
       renderModelList([]);
       updatePublishButtonState();
       return;
     }
 
-    badge.textContent = "KONTROL EDİLİYOR...";
+    badge.textContent = "CHECKING...";
     badge.className = "upload3dTokenBadge";
 
     try {
       const repo = await ghRequest(`/repos/${REPO_OWNER}/${REPO_NAME}`);
       if (!repo.permissions || !repo.permissions.push) {
-        throw new Error("Token bu depoya yazma (Contents: Read & Write) yetkisine sahip değil.");
+        throw new Error("Token does not have write (Contents: Read and write) access to this repository.");
       }
       tokenValid = true;
-      badge.textContent = `BAĞLI · ${REPO_OWNER}/${REPO_NAME}`;
+      badge.textContent = `CONNECTED · ${REPO_OWNER}/${REPO_NAME}`;
       badge.className = "upload3dTokenBadge connected";
       await loadExistingModels();
     } catch (err) {
       tokenValid = false;
-      badge.textContent = "TOKEN HATALI";
+      badge.textContent = "INVALID TOKEN";
       badge.className = "upload3dTokenBadge";
-      setLog(`GitHub bağlantı hatası: ${err.message}`, "error");
+      setLog(`GitHub connection error: ${err.message}`, "error");
     }
 
     updatePublishButtonState();
@@ -478,7 +476,7 @@
   function renderModelList(items) {
     const container = overlayEl.querySelector("#upload3dListItems");
     if (!items.length) {
-      container.innerHTML = `<div class="upload3dHelp">Henüz yüklenmiş 3D model yok.</div>`;
+      container.innerHTML = `<div class="upload3dHelp">No 3D models uploaded yet.</div>`;
       return;
     }
 
@@ -495,17 +493,17 @@
           <div class="upload3dListSub">${formatBytes(item.size)} · ?model=${slug}</div>
         </div>
         <div class="upload3dListActions">
-          <button type="button" class="upload3dSecondaryBtn" data-action="copy">LİNK KOPYALA</button>
-          <button type="button" class="upload3dSecondaryBtn" data-action="open">AÇ</button>
-          <button type="button" class="upload3dSecondaryBtn upload3dDangerBtn" data-action="delete">SİL</button>
+          <button type="button" class="upload3dSecondaryBtn" data-action="copy">COPY LINK</button>
+          <button type="button" class="upload3dSecondaryBtn" data-action="open">OPEN</button>
+          <button type="button" class="upload3dSecondaryBtn upload3dDangerBtn" data-action="delete">DELETE</button>
         </div>
       `;
 
       row.querySelector('[data-action="copy"]').addEventListener("click", async (e) => {
         await copyText(link);
         const btn = e.currentTarget;
-        btn.textContent = "KOPYALANDI";
-        setTimeout(() => (btn.textContent = "LİNK KOPYALA"), 1600);
+        btn.textContent = "COPIED";
+        setTimeout(() => (btn.textContent = "COPY LINK"), 1600);
       });
 
       row.querySelector('[data-action="open"]').addEventListener("click", () => {
@@ -513,18 +511,18 @@
       });
 
       row.querySelector('[data-action="delete"]').addEventListener("click", async (e) => {
-        if (!window.confirm(`"${slug}" modelini GitHub'dan silmek istediğinize emin misiniz?`)) {
+        if (!window.confirm(`Delete "${slug}" from GitHub?`)) {
           return;
         }
         e.currentTarget.disabled = true;
-        setLog(`"${slug}" siliniyor...`);
+        setLog(`Deleting "${slug}"...`);
         try {
           await deleteRepoFile(`models/${slug}.glb`, `Remove 3D model ${slug}`);
           await deleteRepoFile(`models/${slug}.json`, `Remove 3D model metadata ${slug}`);
-          setLog(`"${slug}" silindi.`, "success");
+          setLog(`"${slug}" deleted.`, "success");
           await loadExistingModels();
         } catch (err) {
-          setLog(`Silme hatası: ${err.message}`, "error");
+          setLog(`Delete error: ${err.message}`, "error");
           e.currentTarget.disabled = false;
         }
       });
@@ -556,12 +554,12 @@
 
     const slug = slugify(slugInput.value);
     if (!slug) {
-      setLog("Geçerli bir link kodu girin (ör. ahmet-kol-x4k2).", "error");
+      setLog("Enter a valid link code (e.g. forearm-x4k2).", "error");
       return;
     }
 
     publishBtn.disabled = true;
-    setLog("GLB dosyası GitHub'a yükleniyor...");
+    setLog("Uploading GLB to GitHub...");
 
     try {
       const base64Glb = await blobToBase64(preparedGlbBlob);
@@ -574,7 +572,7 @@
       const title = titleInput.value.trim();
       const note = noteInput.value.trim();
       if (title || note) {
-        setLog("Model bilgileri kaydediliyor...");
+        setLog("Saving model metadata...");
         const metaJson = JSON.stringify(
           {
             title: title || slug,
@@ -600,14 +598,14 @@
       shareBox.classList.add("visible");
 
       setLog(
-        "Yüklendi ve müşteri linki panoya kopyalandı! (GitHub Pages yayını ~30–60 saniye içinde aktif olur.)",
+        "Uploaded and client link copied to clipboard! (GitHub Pages deploys in ~30–60 seconds.)",
         "success"
       );
 
       await loadExistingModels();
     } catch (err) {
       console.error(err);
-      setLog(`Yükleme hatası: ${err.message}`, "error");
+      setLog(`Upload error: ${err.message}`, "error");
     } finally {
       updatePublishButtonState();
     }
@@ -626,88 +624,88 @@
       <div class="upload3dInner">
         <header class="upload3dTopBar">
           <div class="upload3dTopLeft">
-            <button id="upload3dBackBtn" class="model3dBackBtn" type="button" aria-label="Ana menüye dön">
+            <button id="upload3dBackBtn" class="model3dBackBtn" type="button" aria-label="Back to menu">
               <span aria-hidden="true"></span>
             </button>
             <div>
               <h1 class="upload3dHeading">3D PREVIEW STUDIO</h1>
-              <p class="upload3dSub">Gizli yükleme ekranı · FBX dosyaları otomatik mobil GLB'ye dönüştürülür</p>
+              <p class="upload3dSub">Private upload studio · FBX files are automatically converted to mobile GLB</p>
             </div>
           </div>
-          <div id="upload3dTokenBadge" class="upload3dTokenBadge">BAĞLI DEĞİL</div>
+          <div id="upload3dTokenBadge" class="upload3dTokenBadge">NOT CONNECTED</div>
         </header>
 
         <div class="upload3dCard" style="margin-bottom: 22px;">
-          <h2 class="upload3dSectionTitle">1. GitHub Yetki Anahtarı (Sadece Sizin Tarayıcınızda Saklanır)</h2>
+          <h2 class="upload3dSectionTitle">1. GitHub Access Token (Stored Only in Your Browser)</h2>
           <div class="upload3dRow">
             <input id="upload3dTokenInput" class="upload3dInput" type="password" placeholder="github_pat_..." autocomplete="off" />
-            <button id="upload3dSaveTokenBtn" class="upload3dSecondaryBtn" type="button">BAĞLAN</button>
-            <button id="upload3dClearTokenBtn" class="upload3dSecondaryBtn" type="button">TEMİZLE</button>
+            <button id="upload3dSaveTokenBtn" class="upload3dSecondaryBtn" type="button">CONNECT</button>
+            <button id="upload3dClearTokenBtn" class="upload3dSecondaryBtn" type="button">CLEAR</button>
           </div>
           <p class="upload3dHelp">
-            Bu ekrandan sadece siz yükleme yapabilirsiniz.
+            Only you can upload from this screen. Create a
             <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">GitHub Fine-grained Token</a>
-            oluştururken yalnızca <strong>xenitis-archive/flash</strong> deposunu seçip
-            <strong>Contents: Read and write</strong> yetkisi vermeniz yeterlidir.
+            scoped to <strong>xenitis-archive/flash</strong> with
+            <strong>Contents: Read and write</strong> permission.
           </p>
         </div>
 
         <div class="upload3dGrid">
           <div class="upload3dCard">
-            <h2 class="upload3dSectionTitle">2. 3D Model Yükle (.FBX veya .GLB)</h2>
+            <h2 class="upload3dSectionTitle">2. Upload 3D Model (.FBX or .GLB)</h2>
 
             <div id="upload3dDropzone" class="upload3dDropzone">
               <input id="upload3dFileInput" type="file" accept=".fbx,.glb,.png,.jpg,.jpeg,.webp" multiple />
-              <div class="upload3dDropTitle">DOSYAYI BURAYA SÜRÜKLEYİN VEYA SEÇİN</div>
+              <div class="upload3dDropTitle">DROP FILE HERE OR CLICK TO BROWSE</div>
               <div class="upload3dDropSub">
-                .fbx (otomatik GLB'ye çevrilir) veya .glb desteklenir.<br>
-                FBX harici doku kullanıyorsa PNG/JPG dosyalarını birlikte seçebilirsiniz.
+                Supports .fbx (auto-converted to GLB) and .glb.<br>
+                If your FBX uses external textures, select the PNG/JPG files together.
               </div>
             </div>
 
             <div id="upload3dFileInfo" class="upload3dFileInfo"></div>
 
             <div class="upload3dField">
-              <label class="upload3dLabel" for="upload3dSlug">Müşteri Link Kodu (?model=...)</label>
+              <label class="upload3dLabel" for="upload3dSlug">Client Link Code (?model=...)</label>
               <div class="upload3dRow">
-                <input id="upload3dSlug" class="upload3dInput" type="text" placeholder="ornek-kol-x7k2" />
-                <button id="upload3dRandomSlugBtn" class="upload3dSecondaryBtn" type="button">RASTGELE</button>
+                <input id="upload3dSlug" class="upload3dInput" type="text" placeholder="forearm-x7k2" />
+                <button id="upload3dRandomSlugBtn" class="upload3dSecondaryBtn" type="button">RANDOM</button>
               </div>
             </div>
 
             <div class="upload3dField">
-              <label class="upload3dLabel" for="upload3dTitle">Başlık (Opsiyonel)</label>
-              <input id="upload3dTitle" class="upload3dInput" type="text" placeholder="Ön Kol Dövme Önizleme" />
+              <label class="upload3dLabel" for="upload3dTitle">Title (Optional)</label>
+              <input id="upload3dTitle" class="upload3dInput" type="text" placeholder="Forearm Tattoo Preview" />
             </div>
 
             <div class="upload3dField">
-              <label class="upload3dLabel" for="upload3dNote">Müşteriye Kısa Not (Opsiyonel)</label>
-              <input id="upload3dNote" class="upload3dInput" type="text" placeholder="Yerleşim ve boyut kontrolü için döndürerek inceleyebilirsin" />
+              <label class="upload3dLabel" for="upload3dNote">Client Note (Optional)</label>
+              <input id="upload3dNote" class="upload3dInput" type="text" placeholder="Rotate and zoom to check placement and scale" />
             </div>
 
             <label class="upload3dCheckRow">
               <input id="upload3dOptimize" type="checkbox" checked />
-              <span>Mobil için dokuları optimize et (max 2048px — hızlı yükleme)</span>
+              <span>Optimize textures for mobile (max 2048px — faster loading)</span>
             </label>
 
             <button id="upload3dPublishBtn" class="upload3dPrimaryBtn" type="button" disabled>
-              YÜKLE VE MÜŞTERİ LİNKİ OLUŞTUR
+              UPLOAD &amp; CREATE CLIENT LINK
             </button>
 
             <div id="upload3dLog" class="upload3dLog"></div>
 
             <div id="upload3dShareBox" class="upload3dShareBox">
-              <div class="upload3dLabel" style="margin-bottom:2px; color:#9bf0b8;">MÜŞTERİ LİNKİ HAZIR</div>
+              <div class="upload3dLabel" style="margin-bottom:2px; color:#9bf0b8;">CLIENT LINK READY</div>
               <div id="upload3dShareUrl" class="upload3dShareUrl"></div>
               <div class="upload3dRow">
-                <button id="upload3dCopyShareBtn" class="upload3dSecondaryBtn" type="button">LİNKİ KOPYALA</button>
-                <button id="upload3dOpenShareBtn" class="upload3dSecondaryBtn" type="button">YENİ SEKMEDE AÇ</button>
+                <button id="upload3dCopyShareBtn" class="upload3dSecondaryBtn" type="button">COPY LINK</button>
+                <button id="upload3dOpenShareBtn" class="upload3dSecondaryBtn" type="button">OPEN IN NEW TAB</button>
               </div>
             </div>
           </div>
 
           <div class="upload3dCard">
-            <h2 class="upload3dSectionTitle">3. Canlı 3D Önizleme</h2>
+            <h2 class="upload3dSectionTitle">3. Live 3D Preview</h2>
             <div class="upload3dPreviewBox">
               <model-viewer
                 id="upload3dPreviewViewer"
@@ -721,19 +719,19 @@
                 camera-orbit="0deg 78deg auto">
               </model-viewer>
               <div id="upload3dPreviewEmpty" class="upload3dPreviewEmpty">
-                Model seçtiğinizde burada anlık 3D önizleme görünür
+                Live 3D preview will appear here once you select a model
               </div>
             </div>
             <p class="upload3dHelp">
-              Müşteriniz linke tıkladığında tam ekran olarak bu ışık ve akıcılıkla inceleyecektir.
+              Clients will see this model full-screen with smooth touch orbit and pinch-to-zoom.
             </p>
           </div>
         </div>
 
         <div class="upload3dCard upload3dList">
-          <h2 class="upload3dSectionTitle">Yüklenmiş Müşteri Modelleri</h2>
+          <h2 class="upload3dSectionTitle">Uploaded Client Models</h2>
           <div id="upload3dListItems" class="upload3dListItems">
-            <div class="upload3dHelp">Modelleri görmek için yukarıdan GitHub token ile bağlanın.</div>
+            <div class="upload3dHelp">Connect your GitHub token above to view uploaded models.</div>
           </div>
         </div>
       </div>
@@ -761,7 +759,7 @@
       tokenInput.value = "";
       saveToken("");
       verifyTokenAndRefreshList();
-      setLog("Token tarayıcıdan temizlendi.");
+      setLog("Token cleared from browser.");
     });
 
     section.querySelector("#upload3dRandomSlugBtn").addEventListener("click", () => {
@@ -804,8 +802,8 @@
     section.querySelector("#upload3dCopyShareBtn").addEventListener("click", async (e) => {
       const url = section.querySelector("#upload3dShareUrl").textContent;
       await copyText(url);
-      e.currentTarget.textContent = "KOPYALANDI";
-      setTimeout(() => (e.currentTarget.textContent = "LİNKİ KOPYALA"), 1600);
+      e.currentTarget.textContent = "COPIED";
+      setTimeout(() => (e.currentTarget.textContent = "COPY LINK"), 1600);
     });
 
     section.querySelector("#upload3dOpenShareBtn").addEventListener("click", () => {

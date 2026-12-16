@@ -5,16 +5,9 @@
   const MODEL_VIEWER_CDN =
     "https://ajax.googleapis.com/ajax/libs/model-viewer/3.5.0/model-viewer.min.js";
 
-  const LIGHT_PRESETS = [
-    { label: "IŞIK: STÜDYO", exposure: 1.05, shadow: 0.65 },
-    { label: "IŞIK: PARLAK", exposure: 1.45, shadow: 0.4 },
-    { label: "IŞIK: YUMUŞAK", exposure: 0.78, shadow: 0.85 }
-  ];
-
   let modelViewerScriptPromise = null;
   let overlayEl = null;
   let mvEl = null;
-  let lightIndex = 0;
   let currentSlug = null;
 
   function ensureModelViewerLoaded() {
@@ -34,7 +27,7 @@
       };
       script.onerror = () => {
         modelViewerScriptPromise = null;
-        reject(new Error("3D görüntüleyici kütüphanesi yüklenemedi."));
+        reject(new Error("Failed to load the 3D viewer library."));
       };
       document.head.appendChild(script);
     });
@@ -65,12 +58,12 @@
     section.innerHTML = `
       <header class="model3dHeader">
         <div class="model3dHeaderLeft">
-          <button id="model3dBackBtn" class="model3dBackBtn" type="button" aria-label="Ana menüye dön">
+          <button id="model3dBackBtn" class="model3dBackBtn" type="button" aria-label="Back to menu">
             <span aria-hidden="true"></span>
           </button>
           <div class="model3dMeta">
             <div class="model3dEyebrow">3D TATTOO PREVIEW</div>
-            <div id="model3dTitle" class="model3dTitle">YÜKLENİYOR...</div>
+            <div id="model3dTitle" class="model3dTitle">LOADING...</div>
             <div id="model3dNote" class="model3dNote" style="display:none;"></div>
           </div>
         </div>
@@ -92,32 +85,26 @@
           exposure="1.05"
           shadow-intensity="0.65"
           shadow-softness="0.85"
-          rotation-per-second="18deg"
           camera-orbit="0deg 78deg auto"
           min-camera-orbit="auto auto 15%"
           max-camera-orbit="auto auto 350%"
           field-of-view="32deg"
-          alt="3D dövme önizleme modeli">
+          alt="3D tattoo preview model">
         </model-viewer>
 
         <div id="model3dStatus" class="model3dStatus">
           <div id="model3dSpinner" class="model3dSpinner"></div>
-          <div id="model3dStatusTitle" class="model3dStatusTitle">3D MODEL YÜKLENİYOR</div>
-          <div id="model3dStatusText" class="model3dStatusText">Lütfen bekleyin...</div>
+          <div id="model3dStatusTitle" class="model3dStatusTitle">LOADING 3D MODEL</div>
+          <div id="model3dStatusText" class="model3dStatusText">Please wait...</div>
           <div id="model3dStatusActions" class="model3dStatusActions" style="display:none;">
-            <button id="model3dRetryBtn" class="model3dCtrlBtn" type="button">TEKRAR DENE</button>
-            <button id="model3dHomeBtn" class="model3dCtrlBtn" type="button">ANA MENÜ</button>
+            <button id="model3dRetryBtn" class="model3dCtrlBtn" type="button">RETRY</button>
+            <button id="model3dHomeBtn" class="model3dCtrlBtn" type="button">MAIN MENU</button>
           </div>
         </div>
       </div>
 
       <footer class="model3dFooter">
-        <div id="model3dHint" class="model3dHint">döndürmek için sürükle · yakınlaştırmak için kıstır</div>
-        <div class="model3dControls">
-          <button id="model3dRotateBtn" class="model3dCtrlBtn" type="button">DÖNDÜR</button>
-          <button id="model3dLightBtn" class="model3dCtrlBtn" type="button">IŞIK: STÜDYO</button>
-          <button id="model3dResetBtn" class="model3dCtrlBtn" type="button">SIFIRLA</button>
-        </div>
+        <div id="model3dHint" class="model3dHint">drag to rotate · pinch to zoom</div>
       </footer>
     `;
 
@@ -128,43 +115,12 @@
     const backBtn = section.querySelector("#model3dBackBtn");
     const homeBtn = section.querySelector("#model3dHomeBtn");
     const retryBtn = section.querySelector("#model3dRetryBtn");
-    const rotateBtn = section.querySelector("#model3dRotateBtn");
-    const lightBtn = section.querySelector("#model3dLightBtn");
-    const resetBtn = section.querySelector("#model3dResetBtn");
     const hintEl = section.querySelector("#model3dHint");
 
     backBtn.addEventListener("click", closeModel3D);
     homeBtn.addEventListener("click", closeModel3D);
     retryBtn.addEventListener("click", () => {
       if (currentSlug) openModel3D(currentSlug);
-    });
-
-    rotateBtn.addEventListener("click", () => {
-      const isRotating = mvEl.hasAttribute("auto-rotate");
-      if (isRotating) {
-        mvEl.removeAttribute("auto-rotate");
-        rotateBtn.classList.remove("active");
-      } else {
-        mvEl.setAttribute("auto-rotate", "");
-        rotateBtn.classList.add("active");
-      }
-    });
-
-    lightBtn.addEventListener("click", () => {
-      lightIndex = (lightIndex + 1) % LIGHT_PRESETS.length;
-      const preset = LIGHT_PRESETS[lightIndex];
-      mvEl.setAttribute("exposure", String(preset.exposure));
-      mvEl.setAttribute("shadow-intensity", String(preset.shadow));
-      lightBtn.textContent = preset.label;
-    });
-
-    resetBtn.addEventListener("click", () => {
-      mvEl.cameraOrbit = "0deg 78deg auto";
-      mvEl.cameraTarget = "auto auto auto";
-      mvEl.fieldOfView = "32deg";
-      if (typeof mvEl.jumpCameraToGoal === "function") {
-        mvEl.jumpCameraToGoal();
-      }
     });
 
     mvEl.addEventListener("pointerdown", () => {
@@ -175,7 +131,7 @@
       const pct = Math.round((event.detail.totalProgress || 0) * 100);
       const textEl = overlayEl.querySelector("#model3dStatusText");
       if (pct > 0 && pct < 100) {
-        textEl.textContent = `İndiriliyor... %${pct}`;
+        textEl.textContent = `Downloading... ${pct}%`;
       }
     });
 
@@ -185,8 +141,8 @@
 
     mvEl.addEventListener("error", () => {
       showError(
-        "MODEL BULUNAMADI",
-        "Bu 3D model bağlantısı geçersiz olabilir veya yeni yüklendiyse GitHub yayını henüz tamamlanmamış olabilir (genelde 30–60 saniye sürer)."
+        "MODEL NOT FOUND",
+        "This 3D model link may be invalid, or if it was just uploaded, GitHub Pages may still be deploying (usually takes 30–60 seconds)."
       );
     });
 
@@ -211,8 +167,8 @@
     const actionsEl = overlayEl.querySelector("#model3dStatusActions");
 
     spinner.style.display = "block";
-    titleEl.textContent = "3D MODEL YÜKLENİYOR";
-    textEl.textContent = message || "Lütfen bekleyin...";
+    titleEl.textContent = "LOADING 3D MODEL";
+    textEl.textContent = message || "Please wait...";
     actionsEl.style.display = "none";
     setStatusHidden(false);
   }
@@ -255,7 +211,7 @@
     overlayEl.querySelector("#model3dHint").classList.remove("faded");
 
     if (!slug) {
-      showError("GEÇERSİZ BAĞLANTI", "Model kodu belirtilmemiş.");
+      showError("INVALID LINK", "No model code specified.");
       return;
     }
 
@@ -265,12 +221,12 @@
     noteEl.style.display = "none";
     noteEl.textContent = "";
 
-    showLoading("3D motor hazırlanıyor...");
+    showLoading("Preparing 3D viewer...");
 
     try {
       await ensureModelViewerLoaded();
     } catch (err) {
-      showError("BAĞLANTI HATASI", err.message);
+      showError("CONNECTION ERROR", err.message);
       return;
     }
 
@@ -286,11 +242,9 @@
       noteEl.style.display = "block";
     }
 
-    showLoading("Model indiriliyor...");
+    showLoading("Downloading model...");
 
     const modelUrl = `models/${encodeURIComponent(slug)}.glb`;
-    mvEl.removeAttribute("auto-rotate");
-    overlayEl.querySelector("#model3dRotateBtn").classList.remove("active");
     mvEl.setAttribute("src", modelUrl);
   }
 
